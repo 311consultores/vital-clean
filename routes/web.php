@@ -5,6 +5,7 @@ use App\Http\Controllers\Entrega\EntregaController;
 use App\Http\Controllers\Notas\NotaPdfController;
 use App\Http\Controllers\Operaciones\ClienteController;
 use App\Http\Controllers\Operaciones\DashboardController;
+use App\Http\Controllers\Operaciones\MonitorController;
 use App\Http\Controllers\Operaciones\OrdenController;
 use App\Http\Controllers\Operaciones\ServicioController;
 use App\Http\Controllers\Operaciones\TarifaClienteController;
@@ -35,6 +36,14 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [LoginController::class, 'destroy'])
     ->middleware('auth')
     ->name('logout');
+
+// Monitoreo de uso (ingesta): cualquier usuario autenticado, de cualquier
+// rol — cada quien solo puede escribir en su propia sesión (lo valida el
+// controlador). La consulta/panel está más abajo, dentro de operaciones.*,
+// restringida a ADMIN.
+Route::post('/api/monitor/lote', [MonitorController::class, 'lote'])
+    ->middleware('auth')
+    ->name('api.monitor.lote');
 
 // Instrucciones para instalar el sistema como app (PWA) — siempre
 // disponibles aquí aunque alguien haya cerrado el banner de instalación
@@ -80,6 +89,21 @@ Route::middleware(['auth', 'role:ADMIN,OPERADOR'])
             Route::resource('usuarios', UsuarioController::class)
                 ->parameters(['usuarios' => 'usuario'])
                 ->except(['show']);
+
+            // Monitoreo de uso (portado de CRM-FDR, migración 011): cómo se
+            // usa el sistema y dónde falla. Exclusivo de ADMIN, ni siquiera
+            // OPERADOR lo ve (igual de restrictivo que en CRM-FDR, donde
+            // tampoco lo ven gerente ni director_general).
+            Route::prefix('monitoreo')->name('monitoreo.')->group(function () {
+                Route::get('/', [MonitorController::class, 'panel'])->name('panel');
+                Route::get('/resumen', [MonitorController::class, 'resumen'])->name('resumen');
+                Route::get('/sesiones', [MonitorController::class, 'sesiones'])->name('sesiones');
+                Route::get('/sesiones/{id}', [MonitorController::class, 'sesion'])->name('sesion');
+                Route::get('/sesiones/{id}/grabacion', [MonitorController::class, 'grabacion'])->name('grabacion');
+                Route::get('/mapa', [MonitorController::class, 'mapa'])->name('mapa');
+                Route::get('/errores', [MonitorController::class, 'errores'])->name('errores');
+                Route::get('/acciones', [MonitorController::class, 'acciones'])->name('acciones');
+            });
         });
     });
 

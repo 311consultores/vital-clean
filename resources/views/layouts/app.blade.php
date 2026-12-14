@@ -350,6 +350,8 @@
                         <a href="{{ route('operaciones.servicios.index') }}" class="{{ request()->routeIs('operaciones.servicios.*') ? 'active' : '' }}">Servicios</a>
                         <a href="{{ route('operaciones.tarifas.index') }}" class="{{ request()->routeIs('operaciones.tarifas.*') ? 'active' : '' }}">Tarifarios</a>
                         <a href="{{ route('operaciones.usuarios.index') }}" class="{{ request()->routeIs('operaciones.usuarios.*') ? 'active' : '' }}">Usuarios</a>
+                        <div class="section-title">Sistema</div>
+                        <a href="{{ route('operaciones.monitoreo.panel') }}" class="{{ request()->routeIs('operaciones.monitoreo.*') ? 'active' : '' }}">Monitoreo de Uso</a>
                     @endif
                 </nav>
                 <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
@@ -416,6 +418,18 @@
     </script>
 
     @auth
+        {{--
+            Monitoreo de uso (portado de CRM-FDR): identifica la sesión ante
+            public/js/monitor.js. Se desactiva a sí mismo dentro del propio
+            panel de monitoreo para no auditar su propio tráfico.
+        --}}
+        <script>
+            window.__VC_USUARIO__ = @json(['id' => auth()->id(), 'nombre' => auth()->user()->nombre_completo, 'rol' => auth()->user()->rol]);
+            window.__VC_RUTA__ = @json(request()->route()?->getName());
+            window.__VC_MONITOREO_OFF__ = {{ request()->routeIs('operaciones.monitoreo.*') ? 'true' : 'false' }};
+        </script>
+        <script src="{{ asset('js/monitor.js') }}"></script>
+
         {{--
             Envíos pendientes por falta de señal (Nuevo Pedido / Cierre de
             Entrega — ver public/js/envio-resiliente.js, cargado en <head>):
