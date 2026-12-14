@@ -5,6 +5,8 @@
 @section('content')
     <div class="page-header"><h1>Monitoreo de Uso</h1></div>
 
+    <link rel="stylesheet" href="{{ asset('vendor/rrweb.min.css') }}">
+
     <style>
         .mon-tabs { display: flex; gap: .5rem; overflow-x: auto; margin-bottom: 1rem; }
         .mon-tab { padding: .5rem 1rem; border-radius: 999px; border: 1.5px solid #d1d5db; background: #fff; color: var(--texto); font-size: .85rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
