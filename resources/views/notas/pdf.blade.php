@@ -1,77 +1,102 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="utf-8">
-    <title>Nota VC-{{ str_pad($orden->folio_sistema, 4, '0', STR_PAD_LEFT) }}</title>
-    <style>
-        body { font-family: Helvetica, Arial, sans-serif; font-size: 12px; color: #1f2937; }
-        .encabezado { width: 100%; margin-bottom: 4px; }
-        .encabezado .icono { width: 34px; height: 34px; float: left; margin-right: 8px; }
-        h1 { font-size: 20px; color: #1B1A4B; margin: 0 0 2px; }
-        .subtitulo { color: #6b7280; margin: 0 0 18px; font-size: 11px; }
-        .datos p { margin: 2px 0; }
-        .datos strong { display: inline-block; width: 150px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 14px; }
-        th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
-        th { background: #26437D; color: #fff; }
-        .total { text-align: right; font-size: 13px; margin-top: 10px; }
-        .estatus { display: inline-block; padding: 2px 8px; border-radius: 10px; color: #fff; font-size: 10px; }
-        footer { margin-top: 30px; font-size: 9px; color: #9ca3af; }
-    </style>
-</head>
-<body>
-    @php
-        // dompdf renderiza <img> con datos base64 de forma mucho más
-        // confiable que SVG inline (probado: el SVG del logo no se
-        // dibujaba en absoluto), así que el ícono se incrusta como PNG.
-        $logoBase64 = base64_encode(file_get_contents(resource_path('images/logo-nota-pdf.png')));
-    @endphp
-    <div class="encabezado">
-        <img class="icono" src="data:image/png;base64,{{ $logoBase64 }}" alt="Vital Clean">
-        <h1>VITAL CLEAN</h1>
-        <p class="subtitulo">Nota de Remisión — Sistema de Gestión Operativa</p>
-    </div>
-    <div style="clear:both;"></div>
+@php
+    // TCPDF (a diferencia de Dompdf) no soporta bien float/border-radius ni
+    // hojas de estilo externas: todo va con tablas clásicas y estilos en
+    // línea, que es lo que su motor de HTML interpreta de forma confiable.
+    //
+    // El logo se incrusta como PNG en base64 (TCPDF sí soporta "data:" en
+    // <img src="...">), igual que antes con Dompdf.
+    $logoBase64 = base64_encode(file_get_contents(resource_path('images/logo-nota-pdf.png')));
+@endphp
+<table cellpadding="0" cellspacing="0" style="width:100%;">
+    <tr>
+        <td style="width:46px;"><img src="data:image/png;base64,{{ $logoBase64 }}" width="36"></td>
+        <td>
+            <p style="font-size:20px;font-weight:bold;color:#1B1A4B;margin:0;">VITAL CLEAN</p>
+            <p style="color:#6b7280;font-size:11px;margin:2px 0 0;">Nota de Remisión — Sistema de Gestión Operativa</p>
+        </td>
+    </tr>
+</table>
 
-    <div class="datos">
-        <p><strong>Folio:</strong> VC-{{ str_pad($orden->folio_sistema, 4, '0', STR_PAD_LEFT) }} / {{ $orden->folio_fisico }}</p>
-        <p><strong>Cliente:</strong> {{ $orden->cliente->nombre_comercial }}</p>
-        <p><strong>Estatus:</strong> {{ $orden->estatus_orden }}</p>
-        <p><strong>Fecha de recolección:</strong> {{ $orden->fecha_recoleccion?->format('d/m/Y') }}</p>
-        @if ($orden->fecha_entrega_prog)
-            <p><strong>Entrega comprometida:</strong> {{ $orden->fecha_entrega_prog->format('d/m/Y') }}</p>
-        @endif
-    </div>
+<p style="margin:14px 0 2px;"><b>Folio:</b> {{ $orden->folio_display }}</p>
+<p style="margin:2px 0;"><b>Cliente:</b> {{ $orden->cliente->nombre_comercial }}</p>
+<p style="margin:2px 0;"><b>Estatus:</b> {{ $orden->estatus_orden }}</p>
+<p style="margin:2px 0;"><b>Fecha de recolección:</b> {{ $orden->fecha_recoleccion?->horaLocal()->format('d/m/Y') }}</p>
+@if ($orden->fecha_entrega_prog)
+    <p style="margin:2px 0;"><b>Entrega comprometida:</b> {{ $orden->fecha_entrega_prog->format('d/m/Y') }}</p>
+@endif
 
-    <table>
-        <thead>
+@if ($orden->padre)
+    <table cellpadding="6" style="width:100%;margin-top:10px;">
+        <tr><td style="background-color:#f3f4f6;font-size:10px;color:#374151;">
+            Esta nota ampara mercancía derivada de una entrega parcial del folio
+            <b>{{ $orden->padre->folio_display }}</b> del {{ $orden->padre->fecha_recoleccion->horaLocal()->format('d/m/Y') }}.
+        </td></tr>
+    </table>
+@endif
+@if ($orden->subnotas->isNotEmpty())
+    <table cellpadding="6" style="width:100%;margin-top:10px;">
+        <tr><td style="background-color:#f3f4f6;font-size:10px;color:#374151;">
+            Mercancía pendiente de esta nota, amparada en:
+            {{ $orden->subnotas->map(fn ($s) => $s->folio_display)->implode(', ') }}.
+        </td></tr>
+    </table>
+@endif
+
+<table border="1" cellpadding="6" style="width:100%;margin-top:14px;">
+    <thead>
+        <tr style="background-color:#26437D;color:#ffffff;">
+            <th>Prenda</th>
+            <th>Recibido</th>
+            <th>Entregado</th>
+            <th>Diferencia</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach ($orden->detalle as $linea)
+            @php
+                $recibido = $linea->cantidad_entrada;
+                $entregado = $linea->cantidad_salida ?? $linea->cantidad_entrada;
+            @endphp
             <tr>
-                <th>Prenda</th>
-                <th>Cantidad</th>
-                <th>Precio</th>
-                <th>Subtotal</th>
+                <td>
+                    {{ $linea->servicio->descripcion }}
+                    @if ($linea->condicion_prenda === 'nueva')
+                        <span style="background-color:#17A9E0;color:#ffffff;font-size:9px;">Nueva</span>
+                    @elseif ($linea->condicion_prenda === 'usada')
+                        <span style="background-color:#6b7280;color:#ffffff;font-size:9px;">Usada</span>
+                    @endif
+                    @if ($linea->es_desmanche)
+                        <span style="background-color:#F39C12;color:#ffffff;font-size:9px;">Desmanche</span>
+                    @endif
+                </td>
+                <td>{{ $recibido }}</td>
+                <td>{{ $entregado }}</td>
+                <td>{{ $recibido - $entregado }}</td>
             </tr>
+        @endforeach
+    </tbody>
+</table>
+
+@php $totalPiezas = $orden->detalle->sum(fn ($l) => $l->cantidad_salida ?? $l->cantidad_entrada); @endphp
+<p style="text-align:right;font-size:13px;margin-top:10px;"><b>Total de piezas: {{ $totalPiezas }}</b></p>
+
+@php $incidencias = $orden->detalle->pluck('incidencias')->flatten(); @endphp
+@if ($incidencias->isNotEmpty())
+    <table border="1" cellpadding="6" style="width:100%;margin-top:18px;">
+        <thead>
+            <tr style="background-color:#26437D;color:#ffffff;"><th colspan="2">Incidencias Reportadas</th></tr>
         </thead>
         <tbody>
             @foreach ($orden->detalle as $linea)
-                <tr>
-                    <td>{{ $linea->servicio->descripcion }}</td>
-                    <td>{{ $linea->cantidad_salida ?? $linea->cantidad_entrada }}</td>
-                    <td>{{ $linea->precio_aplicado !== null ? '$'.number_format($linea->precio_aplicado, 2) : 'Pendiente' }}</td>
-                    <td>{{ $linea->subtotal !== null ? '$'.number_format($linea->subtotal, 2) : 'Pendiente' }}</td>
-                </tr>
+                @foreach ($linea->incidencias as $incidencia)
+                    <tr>
+                        <td style="width:40%;">{{ $linea->servicio->descripcion }}</td>
+                        <td style="width:60%;">{{ $incidencia->comentario ?? 'Sin descripción' }}</td>
+                    </tr>
+                @endforeach
             @endforeach
         </tbody>
     </table>
+@endif
 
-    @php $total = $orden->detalle->sum('subtotal'); @endphp
-    <p class="total">
-        <strong>
-            Total: {{ $orden->detalle->every(fn ($l) => $l->subtotal !== null) ? '$'.number_format($total, 2) : 'Pendiente de conteo' }}
-        </strong>
-    </p>
-
-    <footer>Generado el {{ now()->format('d/m/Y H:i') }} — Lavandería Vital Clean.</footer>
-</body>
-</html>
-
+<p style="margin-top:30px;font-size:9px;color:#9ca3af;">Generado el {{ now()->horaLocal()->format('d/m/Y H:i') }} — Lavandería Vital Clean.</p>
